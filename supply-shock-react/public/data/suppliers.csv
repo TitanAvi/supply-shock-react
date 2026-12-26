@@ -1,0 +1,7 @@
+supplier_id,name,route_id,lead_days
+S1,Gulf Components,R1,25
+S2,Jebel Trading,R1,22
+S3,Shenzhen Parts,R2,30
+S4,Busan Electric,R2,28
+S5,Pune Industrial,R3,8
+S6,Chennai Supplies,R3,6

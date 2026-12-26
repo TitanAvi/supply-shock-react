@@ -1,0 +1,4 @@
+route_id,name,mode,air_days,air_extra_cost
+R1,Gulf sea lane,sea,7,80
+R2,East Asia sea lane,sea,9,110
+R3,Domestic road,road,,
