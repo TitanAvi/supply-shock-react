@@ -1,84 +1,96 @@
-import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { Area, AreaChart, CartesianGrid, ComposedChart, Line, ReferenceDot, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 
-export const COLORS = { 'Air freight': '#64d2ff', 'Find local supplier': '#ff6961', 'Top up safety stock': '#ffb340', 'No action': '#4ade80' }
+export const LIME = '#d9f227'
+export const COLORS = { 'Air freight': LIME, 'Find local supplier': '#ff8a7a', 'Top up safety stock': '#ffc45c', 'No action': '#b9c0b4' }
 export const money = (v) => `₹${Math.round(v).toLocaleString('en-IN')}`
 const short = (v) => (v >= 1e5 ? `₹${(v / 1e5).toFixed(1)}L` : v >= 1e3 ? `₹${Math.round(v / 1e3)}k` : `₹${v}`)
 
-const tick = { fill: 'rgba(255,255,255,.65)', fontSize: 12 }
+const tick = { fill: 'rgba(255,255,255,.55)', fontSize: 11 }
 const tip = {
-  contentStyle: { background: 'rgba(20,28,60,.92)', border: '1px solid rgba(255,255,255,.2)', borderRadius: 14, color: '#fff' },
-  itemStyle: { color: '#fff' }, labelStyle: { color: '#fff' }, cursor: { fill: 'rgba(255,255,255,.07)' },
+  contentStyle: { background: '#f6f7f1', border: 0, borderRadius: 12, fontSize: 12, color: '#15170f' },
+  itemStyle: { color: '#15170f' }, labelStyle: { color: '#15170f', fontWeight: 600 },
 }
 
 export function RiskCurve({ curve, delay }) {
+  const now = curve[delay]
   return (
-    <ResponsiveContainer width="100%" height={260}>
-      <AreaChart data={curve} margin={{ top: 18, right: 12, left: 0, bottom: 0 }}>
+    <ResponsiveContainer width="100%" height="100%">
+      <AreaChart data={curve} margin={{ top: 14, right: 10, left: 0, bottom: 0 }}>
         <defs>
           <linearGradient id="risk" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stopColor="#ff9f0a" stopOpacity={0.6} />
-            <stop offset="1" stopColor="#ff9f0a" stopOpacity={0} />
+            <stop offset="0" stopColor={LIME} stopOpacity={0.45} />
+            <stop offset="1" stopColor={LIME} stopOpacity={0} />
           </linearGradient>
         </defs>
-        <CartesianGrid stroke="rgba(255,255,255,.1)" vertical={false} />
+        <CartesianGrid stroke="rgba(255,255,255,.08)" />
         <XAxis dataKey="delay" type="number" domain={[0, 45]} ticks={[0, 15, 30, 45]} tick={tick} tickLine={false} axisLine={false} unit="d" />
-        <YAxis tickFormatter={short} tick={tick} tickLine={false} axisLine={false} width={58} />
-        <Tooltip {...tip} formatter={(v, n) => [money(v), n]} labelFormatter={(d) => `${d} days delay`} />
-        <Area dataKey="risk" name="Profit at risk" stroke="#ffb340" strokeWidth={3} fill="url(#risk)" />
-        <Area dataKey="saving" name="Air freight saves" stroke="#64d2ff" strokeWidth={2} fill="none" />
-        <ReferenceLine x={delay} stroke="#fff" strokeDasharray="4 4" />
+        <YAxis tickFormatter={short} tick={tick} tickLine={false} axisLine={false} width={50} />
+        <Tooltip {...tip} formatter={(v) => [money(v), 'Profit at risk']} labelFormatter={(d) => `${d} days delay`} />
+        <Area dataKey="risk" stroke={LIME} strokeWidth={2.5} fill="url(#risk)" />
+        <ReferenceDot x={delay} y={now.risk} r={6} fill="#fff" stroke={LIME} strokeWidth={3} />
       </AreaChart>
     </ResponsiveContainer>
   )
 }
 
-export function ActionDonut({ rows }) {
-  const data = Object.keys(COLORS).map((name) => ({ name, value: rows.filter((r) => r.action === name).length }))
+// the hatched band is the gap between stock running out and the order arriving
+export function GapChart({ rows }) {
+  const data = rows.filter((r) => Number.isFinite(r.cover)).slice(0, 12).map((r) => ({
+    name: r.name, cover: +r.cover.toFixed(1), lead: r.newLead,
+    gap: [+Math.min(r.cover, r.newLead).toFixed(1), r.newLead],
+  }))
   return (
-    <div className="donut">
-      <ResponsiveContainer width="100%" height={190}>
-        <PieChart>
-          <Pie data={data.filter((d) => d.value)} dataKey="value" innerRadius={62} outerRadius={88} paddingAngle={3} cornerRadius={6} stroke="none">
-            {data.filter((d) => d.value).map((d) => <Cell key={d.name} fill={COLORS[d.name]} />)}
-          </Pie>
-          <Tooltip {...tip} />
-        </PieChart>
-      </ResponsiveContainer>
-      <ul>
-        {data.map((d) => <li key={d.name}><i style={{ background: COLORS[d.name] }} />{d.name}<b>{d.value}</b></li>)}
-      </ul>
-    </div>
+    <ResponsiveContainer width="100%" height="100%">
+      <ComposedChart data={data} margin={{ top: 10, right: 12, left: 0, bottom: 0 }}>
+        <defs>
+          <pattern id="hatch" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+            <rect width="4" height="9" fill={LIME} />
+          </pattern>
+        </defs>
+        <CartesianGrid stroke="rgba(255,255,255,.08)" />
+        <XAxis dataKey="name" tick={tick} tickLine={false} axisLine={false} interval="preserveStartEnd" />
+        <YAxis tick={tick} tickLine={false} axisLine={false} width={34} unit="d" />
+        <Tooltip {...tip} formatter={(v, n) => (Array.isArray(v) ? [`${(v[1] - v[0]).toFixed(1)} days`, 'No stock'] : [`${v} days`, n])} />
+        <Area dataKey="gap" name="No stock" stroke="none" fill="url(#hatch)" />
+        <Line dataKey="lead" name="Order arrives" stroke="#fff" strokeWidth={1.5} dot={{ r: 3, fill: '#fff' }} />
+        <Line dataKey="cover" name="Stock lasts" stroke={LIME} strokeWidth={2} dot={{ r: 3, fill: LIME }} />
+      </ComposedChart>
+    </ResponsiveContainer>
   )
 }
 
-export function SupplierBars({ rows }) {
+const SHADES = ['#d9f227', '#8fbf4d', '#5fb8a8', '#a78bda', '#d99a5b', '#c9cfc3']
+
+// radial chart: each wedge's area follows that supplier's share of the risk
+export function Rose({ rows }) {
   const sums = {}
   rows.forEach((r) => { sums[r.supplier] = (sums[r.supplier] || 0) + r.risk })
-  const data = Object.entries(sums).map(([name, risk]) => ({ name, risk })).sort((a, b) => b.risk - a.risk).slice(0, 8)
+  const data = Object.entries(sums).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).slice(0, 6)
+  if (!data.length) return <p className="empty">No profit at risk in this scenario.</p>
+  const total = Object.values(sums).reduce((a, b) => a + b, 0)
+  const step = (Math.PI * 2) / data.length
+  const point = (a, r) => `${100 + r * Math.sin(a)} ${100 - r * Math.cos(a)}`
   return (
-    <ResponsiveContainer width="100%" height={270}>
-      <BarChart data={data} layout="vertical" margin={{ right: 16 }}>
-        <XAxis type="number" hide />
-        <YAxis type="category" dataKey="name" tick={tick} width={120} tickLine={false} axisLine={false} />
-        <Tooltip {...tip} formatter={(v) => [money(v), 'Profit at risk']} />
-        <Bar dataKey="risk" fill="#bf8cff" radius={10} barSize={16} />
-      </BarChart>
-    </ResponsiveContainer>
-  )
-}
-
-export function CoverBars({ rows }) {
-  const data = rows.filter((r) => Number.isFinite(r.cover)).slice(0, 8).map((r) => ({ name: r.name, 'Days of stock': +r.cover.toFixed(1), 'New lead time': r.newLead }))
-  return (
-    <ResponsiveContainer width="100%" height={270}>
-      <BarChart data={data} barGap={3}>
-        <CartesianGrid stroke="rgba(255,255,255,.1)" vertical={false} />
-        <XAxis dataKey="name" tick={{ ...tick, fontSize: 11 }} interval={0} angle={-30} textAnchor="end" height={62} tickLine={false} axisLine={false} />
-        <YAxis tick={tick} width={32} tickLine={false} axisLine={false} />
-        <Tooltip {...tip} />
-        <Bar dataKey="Days of stock" fill="#64d2ff" radius={[6, 6, 0, 0]} />
-        <Bar dataKey="New lead time" fill="rgba(255,255,255,.35)" radius={[6, 6, 0, 0]} />
-      </BarChart>
-    </ResponsiveContainer>
+    <div className="rose">
+      <svg viewBox="0 0 200 200" role="img" aria-label={`Largest share of risk: ${data[0][0]}`}>
+        {[30, 60, 90].map((r) => <circle key={r} cx="100" cy="100" r={r} fill="none" stroke="rgba(255,255,255,.14)" />)}
+        {data.map(([name, v], i) => {
+          const r = 24 + 68 * Math.sqrt(v / data[0][1])
+          const from = i * step
+          const to = from + Math.min(step, Math.PI * 2 - 0.001)
+          return (
+            <path key={name} d={`M100 100 L${point(from, r)} A${r} ${r} 0 ${to - from > Math.PI ? 1 : 0} 1 ${point(to, r)} Z`}
+              fill={SHADES[i]} fillOpacity=".55" stroke={SHADES[i]} strokeWidth="1.5">
+              <title>{`${name}: ${money(v)}`}</title>
+            </path>
+          )
+        })}
+      </svg>
+      <ul>
+        {data.map(([name, v], i) => (
+          <li key={name}><i style={{ background: SHADES[i] }} /><span>{name}</span><b>{Math.round((v / total) * 100)}%</b></li>
+        ))}
+      </ul>
+    </div>
   )
 }
