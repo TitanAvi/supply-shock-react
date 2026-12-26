@@ -2,19 +2,28 @@ import { useEffect, useMemo, useState } from 'react'
 import { assessAll, summarise } from './risk.js'
 import { REQUIRED, downloadCsv, loadSample, parseCsv } from './data.js'
 import { useTween } from './useTween.js'
-import { ActionDonut, COLORS, CoverBars, RiskCurve, SupplierBars, money } from './Charts.jsx'
+import { COLORS, GapChart, RiskCurve, Rose, money } from './Charts.jsx'
 
-function Stat({ label, value, format, color }) {
-  const shown = useTween(value)
-  return (
-    <div className="glass stat">
-      <span>{label}</span>
-      <strong style={{ color }}>{format(shown)}</strong>
-    </div>
-  )
+const ICONS = {
+  home: 'M4 11 12 4l8 7v9h-5v-6H9v6H4z',
+  chart: 'M5 20V10M12 20V4M19 20v-7',
+  lane: 'M3 7h11v9H3zM14 10h4l3 3v3h-7zM7 19a1.5 1.5 0 1 0 0-.1M17 19a1.5 1.5 0 1 0 0-.1',
+  list: 'M9 6h11M9 12h11M9 18h11M4 6h.1M4 12h.1M4 18h.1',
+  up: 'M12 16V5m0 0-5 5m5-5 5 5M5 20h14',
+}
+const Icon = ({ name }) => (
+  <span className="icon" aria-hidden="true">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d={ICONS[name]} /></svg>
+  </span>
+)
+
+const NAV = [['top', 'home', 'Dashboard'], ['analytics', 'chart', 'Analytics'], ['lanes', 'lane', 'Supply lanes'], ['actions', 'list', 'Action list']]
+const go = (id) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' })
+
+function Money({ value }) {
+  return money(useTween(value))
 }
 
-// one moving shipment per route: a longer lead time means a slower trip
 function Lanes({ rows }) {
   const lanes = Object.values(rows.reduce((all, r) => {
     const lane = (all[r.route] ||= { name: r.route, mode: r.mode, lead: 0, risk: 0, short: 0 })
@@ -23,49 +32,45 @@ function Lanes({ rows }) {
     lane.short += r.daysShort > 0 ? 1 : 0
     return all
   }, {}))
-  return (
-    <section className="glass panel">
-      <h2>Your supply lanes</h2>
-      {lanes.map((l) => (
-        <div className="lane" key={l.name}>
-          <div><b>{l.name}</b><small>up to {l.lead} days</small></div>
-          <div className="track" aria-hidden="true">
-            <span className="ship" style={{ animationDuration: `${Math.max(3, l.lead / 4)}s` }}>{l.mode === 'sea' ? '🚢' : '🚚'}</span>
-          </div>
-          <div className="right"><b>{money(l.risk)}</b><small>{l.short} items run out</small></div>
-        </div>
-      ))}
-    </section>
-  )
+  return lanes.map((l) => (
+    <div className="lane" key={l.name}>
+      <div><b>{l.name}</b><small>up to {l.lead} days</small></div>
+      <div className="track" aria-hidden="true">
+        <span className="ship" style={{ animationDuration: `${Math.max(3, l.lead / 4)}s` }} />
+      </div>
+      <div className="right"><b>{money(l.risk)}</b><small>{l.short} items run out</small></div>
+    </div>
+  ))
 }
 
-function Actions({ rows }) {
+function Actions({ rows, query }) {
   const [filter, setFilter] = useState('Needs action')
-  const [query, setQuery] = useState('')
   const view = rows.filter((r) =>
     (filter === 'All' || (filter === 'Needs action' ? r.action !== 'No action' : r.action === filter)) &&
     `${r.name} ${r.supplier}`.toLowerCase().includes(query.toLowerCase()))
   return (
-    <section className="glass panel">
-      <div className="toolbar">
+    <section className="glass card" id="actions">
+      <div className="head">
         <h2>Action list</h2>
-        <input type="search" placeholder="Search product or supplier" aria-label="Search product or supplier" value={query} onChange={(e) => setQuery(e.target.value)} />
-        <select aria-label="Filter by action" value={filter} onChange={(e) => setFilter(e.target.value)}>
-          {['Needs action', 'All', ...Object.keys(COLORS)].map((f) => <option key={f}>{f}</option>)}
-        </select>
-        <button onClick={() => downloadCsv(view)}>Download CSV</button>
+        <div className="tabs">
+          {['Needs action', 'All', ...Object.keys(COLORS).slice(0, 3)].map((f) => (
+            <button key={f} aria-pressed={filter === f} onClick={() => setFilter(f)}>{f}</button>
+          ))}
+        </div>
+        <button className="soft" onClick={() => downloadCsv(view)}>Download CSV</button>
       </div>
       <div className="scroll">
         <table>
-          <thead><tr><th>Product</th><th>Days of stock</th><th>Days short</th><th>Profit at risk</th><th>Action</th><th>Saves</th></tr></thead>
+          <thead><tr><th>Product</th><th>Supplier</th><th>Days of stock</th><th>Days short</th><th>Profit at risk</th><th>Action</th><th>Saves</th></tr></thead>
           <tbody>
             {view.map((r) => (
               <tr key={r.id}>
-                <td><b>{r.name}</b><small>{r.supplier}</small></td>
+                <td><b>{r.name}</b></td>
+                <td>{r.supplier}</td>
                 <td>{Number.isFinite(r.cover) ? r.cover.toFixed(0) : 'No sales'}</td>
                 <td>{r.daysShort.toFixed(1)}</td>
                 <td>{money(r.risk)}</td>
-                <td><span className="pill" style={{ color: COLORS[r.action] }}>{r.action}{r.units ? `: ${r.units} units` : ''}</span></td>
+                <td><span className="pill"><i style={{ background: COLORS[r.action] }} />{r.action}{r.units ? `, ${r.units} units` : ''}</span></td>
                 <td>{r.saving ? money(r.saving) : '–'}</td>
               </tr>
             ))}
@@ -82,6 +87,8 @@ export default function App() {
   const [delay, setDelay] = useState(15)
   const [own, setOwn] = useState({})
   const [error, setError] = useState('')
+  const [query, setQuery] = useState('')
+  const [page, setPage] = useState('top')
 
   useEffect(() => { loadSample().then(setData).catch((e) => setError(e.message)) }, [])
 
@@ -120,49 +127,80 @@ export default function App() {
 
   const count = Object.keys(own).length
   const waiting = Object.keys(REQUIRED).filter((n) => !own[n])
+  const rows = model?.rows
 
   return (
-    <main>
-      <header className="glass bar">
-        <div>
-          <h1>Supply Shock Control Tower</h1>
-          <p>{count === 4 ? 'Showing your files' : 'Showing simulated sample data'}</p>
-        </div>
-        <div className="buttons">
-          <label className="button">Upload CSVs<input type="file" accept=".csv" multiple onChange={upload} /></label>
-          {count > 0 && <button onClick={reset}>Use sample</button>}
-        </div>
-      </header>
+    <div className="shell" id="top">
+      <aside className="glass side">
+        <div className="brand"><span className="logo" />ShockTower</div>
+        <nav>
+          {NAV.map(([id, icon, label]) => (
+            <button key={id} className="nav" aria-current={page === id ? 'page' : undefined} onClick={() => { setPage(id); go(id) }}>
+              <Icon name={icon} />{label}
+            </button>
+          ))}
+        </nav>
+        <p className="group">Your data</p>
+        <label className="nav file"><Icon name="up" />Upload CSVs<input type="file" accept=".csv" multiple onChange={upload} /></label>
+        {count > 0 && <button className="nav" onClick={reset}><Icon name="home" />Use sample</button>}
+        <p className="hint">Select products, suppliers, routes and sales together.</p>
+      </aside>
 
-      {count > 0 && count < 4 && <p className="glass notice">Still needed: {waiting.map((n) => `${n}.csv`).join(', ')}</p>}
-      {(error || model?.failed) && <p className="glass notice bad" role="alert">{error || model.failed}</p>}
+      <main>
+        <header>
+          <form className="glass search" onSubmit={(e) => { e.preventDefault(); go('actions') }}>
+            <input type="search" placeholder="Search product or supplier" aria-label="Search product or supplier" value={query} onChange={(e) => setQuery(e.target.value)} />
+          </form>
+          <div className="glass chip"><span className="dot" />{count === 4 ? 'Your files' : 'Simulated sample data'}</div>
+        </header>
+        <h1 className="sr">Supply shock control tower</h1>
 
-      <section className="glass panel control">
-        <label htmlFor="delay">If sea shipments are delayed by <output>{delay} days</output></label>
-        <input id="delay" type="range" min="0" max="45" value={delay} style={{ '--p': `${(delay / 45) * 100}%` }} onChange={(e) => setDelay(Number(e.target.value))} />
-        <div className="segments">
-          {[0, 7, 15, 30, 45].map((d) => <button key={d} aria-pressed={delay === d} onClick={() => setDelay(d)}>{d ? `${d} days` : 'On time'}</button>)}
-        </div>
-      </section>
+        {count > 0 && count < 4 && <p className="glass notice">Still needed: {waiting.map((n) => `${n}.csv`).join(', ')}</p>}
+        {(error || model?.failed) && <p className="glass notice bad" role="alert">{error || model.failed}</p>}
 
-      {model?.rows && (
-        <>
-          <div className="stats">
-            <Stat label="Items running out" value={model.totals.short} format={(v) => `${Math.round(v)} of ${model.rows.length}`} color="#ff8a80" />
-            <Stat label="Profit at risk" value={model.totals.risk} format={money} color="#ffc266" />
-            <Stat label="Air freight can save" value={model.totals.saving} format={money} color="#7ee8fa" />
-          </div>
-          <Lanes rows={model.rows} />
-          <div className="grid">
-            <section className="glass panel wide"><h2>How risk grows with delay</h2><RiskCurve curve={model.curve} delay={delay} /></section>
-            <section className="glass panel"><h2>What to do</h2><ActionDonut rows={model.rows} /></section>
-            <section className="glass panel"><h2>Risk by supplier</h2><SupplierBars rows={model.rows} /></section>
-            <section className="glass panel wide"><h2>Most urgent: stock against lead time</h2><CoverBars rows={model.rows} /></section>
-          </div>
-          <Actions rows={model.rows} />
-        </>
-      )}
-      <footer>Assumes an order placed today and no other stock in transit. A scenario tool, not a prediction.</footer>
-    </main>
+        {rows && (
+          <>
+            <div className="row first">
+              <section className="glass card">
+                <h2>Profit at risk</h2>
+                <strong className="big"><Money value={model.totals.risk} /></strong>
+                <div className="mini">
+                  <div><b>{model.totals.short} of {rows.length}</b><small>items run out</small></div>
+                  <div className="lit"><b><Money value={model.totals.saving} /></b><small>air freight saves</small></div>
+                </div>
+              </section>
+              <section className="glass card">
+                <h2>Risk as delay grows</h2>
+                <div className="chart small"><RiskCurve curve={model.curve} delay={delay} /></div>
+              </section>
+              <section className="glass card">
+                <div className="head"><h2>Scenario</h2><span className="tag">Sea routes</span></div>
+                <label htmlFor="delay" className="delay"><strong>{delay}</strong> days delayed</label>
+                <input id="delay" type="range" min="0" max="45" value={delay} style={{ '--p': `${(delay / 45) * 100}%` }} onChange={(e) => setDelay(Number(e.target.value))} />
+                <div className="tabs full">
+                  {[0, 7, 15, 30, 45].map((d) => <button key={d} aria-pressed={delay === d} onClick={() => setDelay(d)}>{d}d</button>)}
+                </div>
+              </section>
+            </div>
+
+            <div className="row second" id="analytics">
+              <section className="glass card">
+                <div className="head">
+                  <h2>Stock against arrival</h2>
+                  <span className="key"><i style={{ background: '#d9f227' }} />Stock lasts</span>
+                  <span className="key"><i style={{ background: '#fff' }} />Order arrives</span>
+                </div>
+                <div className="chart"><GapChart rows={rows} /></div>
+              </section>
+              <section className="glass card"><h2>Risk share by supplier</h2><Rose rows={rows} /></section>
+            </div>
+
+            <section className="glass card" id="lanes"><h2>Supply lanes</h2><Lanes rows={rows} /></section>
+            <Actions rows={rows} query={query} />
+          </>
+        )}
+        <footer>Assumes an order placed today and no other stock in transit. A scenario tool, not a prediction.</footer>
+      </main>
+    </div>
   )
 }
